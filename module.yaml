@@ -7,6 +7,9 @@ version: 0.2.2
 # The coordinator's release, exactly: the agent refuses a mismatch, so a
 # worker never joins a coordinator of another version.
 requires:
+  # The core it runs against (sdk decision 0026: every module requires
+  # it; its /v1 API as of 1.4.0).
+  core: ">=1.4.0"
   capabilities:
     - name: trino-cluster
       version: 484
