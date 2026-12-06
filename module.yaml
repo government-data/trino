@@ -2,7 +2,7 @@
 # and 0013): Trino's workers on the machines of the role `trino-worker`.
 # Its version is the module's own; a release tag is `v` + this version.
 name: query-trino
-version: 0.2.1
+version: 0.2.2
 
 # The coordinator's release, exactly: the agent refuses a mismatch, so a
 # worker never joins a coordinator of another version.
@@ -15,6 +15,12 @@ requires:
       version: 484
       protocols: [trino-internal]
 
+# Trino runs as uid 1000: the owner of what the worker's machine hands its
+# containers, the role's secrets and its copy of the machine's certificate
+# (quality-sdk decision 0013, ruling C1). It generates no secret.
+secrets:
+  uid: 1000
+
 # All workers are updated together in the Trino upgrade's planned stop
 # (engine-trino's coordinator drains first); a stopped worker shuts down
 # gracefully. Its machines get from the core, over mTLS only, the
@@ -23,12 +29,6 @@ requires:
 # decision 0011): the core makes the lake user when they arrive. The values
 # are engine-trino's, the provider of `trino-cluster`, which generates them
 # (ruling 96): this module generates none.
-# The worker (Trino) runs as uid 1000: on its machine the node agent writes
-# the role's secrets owned by this uid, 0400 (quality-sdk decision 0013);
-# owned by root, Trino cannot read the cluster's shared secret and restarts.
-secrets:
-  uid: 1000
-
 topology:
   roles:
     - name: trino-worker
