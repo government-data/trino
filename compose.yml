@@ -57,8 +57,14 @@ secrets:
   lake-query-engine-secret-key:
     file: ${QD_SECRETS_DIR:?}/lake-query-engine-secret-key
 
+# Every service logs with Docker's local driver, rotated, read by the
+# observability module's Alloy (sdk decision 0027).
+x-logging: &logging
+  driver: local
+
 services:
   worker:
+    logging: *logging
     image: ${IMAGE_TRINO:?set IMAGE_TRINO to the image by digest}
     restart: unless-stopped
     user: "1000:1000"
@@ -92,6 +98,7 @@ services:
       retries: 12
 
   lake-proxy:
+    logging: *logging
     image: ${IMAGE_PROXY:?set IMAGE_PROXY to the image by digest}
     restart: unless-stopped
     user: "1000:1000"
@@ -105,6 +112,12 @@ services:
       - --ping=true
       - --ping.entryPoint=lake
       - --log.format=json
+      # The lake's refusals and failures, not its answers (sdk decision
+      # 0027, point 5).
+      - --accesslog=true
+      - --accesslog.format=json
+      - --accesslog.filters.statuscodes=400-599
+      - --accesslog.filters.retryattempts=true
     environment:
       QD_LAKE_GATE: ${QD_LAKE_GATE:?}
       QD_LAKE_NAME: ${QD_LAKE_NAME:?}
