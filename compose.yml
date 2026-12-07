@@ -96,10 +96,12 @@ services:
     restart: unless-stopped
     user: "1000:1000"
     network_mode: "service:worker"
+    init: true
+    # proxy/entrypoint.sh: Traefik on a copy of proxy/dynamic.yml, copied
+    # again when the machine's certificate is renewed.
+    entrypoint: ["/etc/qd/proxy/entrypoint.sh"]
     command:
       - --entryPoints.lake.address=127.0.0.1:9000
-      - --providers.file.filename=/etc/qd/proxy/dynamic.yml
-      - --providers.file.watch=true
       - --ping=true
       - --ping.entryPoint=lake
       - --log.format=json
@@ -109,3 +111,5 @@ services:
     volumes:
       - ./proxy:/etc/qd/proxy:ro
       - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
+    tmpfs:
+      - /run/qd-proxy:uid=1000,gid=1000,mode=0700
