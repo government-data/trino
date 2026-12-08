@@ -126,3 +126,12 @@ services:
       - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
     tmpfs:
       - /run/qd-proxy:uid=1000,gid=1000,mode=0700
+    healthcheck:
+      # Traefik answers, and the routes were copied again for the
+      # certificate in use by a live watcher (proxy/entrypoint.sh health,
+      # its copy in the tmpfs: ./proxy may be gone under a running
+      # container).
+      test: ["CMD-SHELL", "sh /run/qd-proxy/entrypoint.sh health && traefik healthcheck --ping --ping.entryPoint=lake --entryPoints.lake.address=127.0.0.1:9000"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
