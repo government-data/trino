@@ -1,3 +1,6 @@
 {
-  "system_information": [{ "user": "qd-admin", "allow": ["read", "write"] }]
+  "system_information": [
+    { "user": "qd-admin", "allow": ["read", "write"] },
+    { "user": "qd-metrics", "allow": ["read"] }
+  ]
 }
