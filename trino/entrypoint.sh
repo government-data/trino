@@ -42,6 +42,35 @@ TRINO_LAKE_ACCESS_KEY=$(secret /run/secrets/lake-query-engine-access-key)
 TRINO_LAKE_SECRET_KEY=$(secret /run/secrets/lake-query-engine-secret-key)
 export TRINO_SHARED_SECRET TRINO_LAKE_ACCESS_KEY TRINO_LAKE_SECRET_KEY
 
+# The memory limits just written, for the observability module's Alloy:
+# Trino exports neither (no bean of 484 carries query.max-memory-per-node
+# or the headroom), so one JSON line with `qd_trino_limits` names them in
+# bytes, at start and every TRINO_LIMITS_EVERY seconds (600). Alloy turns
+# it into gauges (trino_limits_*) and drops the line before Loki; repeated
+# so a restarted Alloy has them again within that time. A value it cannot
+# read is left out.
+limit_bytes() { # a Trino or JVM size (12GB, 5946MB, 26G) in bytes
+  [[ ${1:-} =~ ^0*([0-9]+)(B|kB|K|MB|M|GB|G|TB|T)$ ]] || return 0
+  local n=${BASH_REMATCH[1]}
+  case ${BASH_REMATCH[2]} in
+    B) echo "$n" ;;
+    kB | K) echo $((n * 1024)) ;;
+    MB | M) echo $((n * 1048576)) ;;
+    GB | G) echo $((n * 1073741824)) ;;
+    *) echo $((n * 1099511627776)) ;;
+  esac
+}
+limits_line() {
+  local pair var value line='{"level":"info","message":"memory limits","qd_trino_limits":true'
+  for pair in headroom:TRINO_HEADROOM node_cap:TRINO_NODE_CAP; do
+    var=${pair#*:}
+    value=$(limit_bytes "${!var:-}")
+    [ -z "$value" ] || line+=",\"${pair%%:*}_bytes\":$value"
+  done
+  echo "$line}"
+}
+(limits_line; while sleep "${TRINO_LIMITS_EVERY:-600}"; do limits_line; done) &
+
 /usr/lib/trino/bin/launcher run --etc-dir "$ETC" &
 trino=$!
 leave() {
