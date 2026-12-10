@@ -44,3 +44,19 @@ topology:
 
 health:
   services: [worker, lake-proxy]
+
+# Every volume of the package is named for the backups (quality-sdk
+# decision 0029), both left out: they live on the workers' machines and
+# hold nothing a worker cannot make again. `worker-data` is Trino's node
+# data directory with the etc the entrypoint renders at every start;
+# `spill` is the queries' spill to disk.
+data:
+  volumes:
+    - name: worker-data
+      service: worker
+      path: /data/trino
+      critical: false
+    - name: spill
+      service: worker
+      path: /home/trino
+      critical: false
