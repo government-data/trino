@@ -71,13 +71,24 @@ limits_line() {
 }
 (limits_line; while sleep "${TRINO_LIMITS_EVERY:-600}"; do limits_line; done) &
 
+# The launcher's pid file of an earlier start (the data directory is the
+# worker-data volume): it names a PID of the earlier container (16), which
+# in this one may be another of its processes, and the launcher would
+# refuse "already running as 16" (seen on a recreate at an update).
+rm -f /data/trino/var/run/launcher.pid
 /usr/lib/trino/bin/launcher run --etc-dir "$ETC" &
 trino=$!
 leave() {
   echo "graceful shutdown asked" >&2
-  curl -sS -o /dev/stderr -w 'state change: HTTP %{http_code}\n' -X PUT -H 'X-Trino-User: qd-admin' \
+  local code
+  code=$(curl -sS -o /dev/stderr -w '%{http_code}' -X PUT -H 'X-Trino-User: qd-admin' \
     -H 'Content-Type: application/json' --data '"SHUTTING_DOWN"' \
-    http://127.0.0.1:8091/v1/info/state >&2 || kill -TERM "$trino"
+    http://127.0.0.1:8091/v1/info/state) || code=000
+  echo "state change: HTTP $code" >&2
+  # Refused (a server still initializing answers 503) or unreachable: it
+  # would never leave by itself and the stop would wait stop_grace_period
+  # (30 min), so it is stopped now; it runs no task yet.
+  case $code in 2??) ;; *) kill -TERM "$trino" ;; esac
 }
 trap leave TERM INT
 # `wait` returns when a trapped signal arrives: wait again for Trino itself.
