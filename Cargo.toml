@@ -1,5 +1,5 @@
 [workspace]
-# query-trino: Trino as the module `query-trino` of Quality Data (the core's
+# query-trino: Trino as the module `query-trino` of Government Data (the core's
 # decision 0077), providing the capability `sql-query`. Rust crates live
 # under `crates/`; the module's manifest and compose come with the core's
 # step 13.
@@ -10,7 +10,7 @@ members = ["crates/*"]
 edition = "2021"
 rust-version = "1.90"
 license = "MIT"
-authors = ["quality-data"]
+authors = ["government-data"]
 repository = "https://github.com/government-data/trino"
 
 [workspace.dependencies]
