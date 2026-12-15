@@ -8,7 +8,7 @@ name: Release
 #
 # query-trino builds no image: the images it runs (Trino, and Traefik as the
 # lake proxy) are mirrored by a person into its ECR repositories
-# (quality-data/query-trino/trino and /proxy) with quality-sdk's
+# (government-data/query-trino/trino and /proxy) with quality-sdk's
 # tools/mirror-image.sh, with the same digests as engine-trino's (decision
 # 0011). So this workflow needs no AWS role and calls no AWS. Nothing is
 # written to S3: the package reaches an index through `qsdk publish`.
@@ -83,7 +83,7 @@ jobs:
           notes="query-trino $VERSION
 
           - package \`query-trino-$VERSION.tar.gz\` \`sha256:$SHA256\`
-          - images: mirrored, not built here (\`quality-data/query-trino/trino\`, \`quality-data/query-trino/proxy\`)"
+          - images: mirrored, not built here (\`government-data/query-trino/trino\`, \`government-data/query-trino/proxy\`)"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$file" --clobber --repo "$GITHUB_REPOSITORY"
           else

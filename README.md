@@ -1,6 +1,6 @@
 # query-trino
 
-The Trino workers of Quality Data as a module (quality-sdk decision 0011):
+The Trino workers of Government Data as a module (quality-sdk decision 0011):
 the machines of the role `trino-worker` run Trino's worker at the exact
 release of engine-trino's coordinator (the capability `trino-cluster`),
 from the same image digest. The coordinator, Trino's access rules and the
@@ -31,6 +31,6 @@ at the tagged commit. `.github/workflows/release.yml` builds the package
 (`tools/package.sh <version>`: `module.yaml`, `compose.yml`, `trino/`,
 `proxy/`), keeps it as the run's artifact and attaches it to the tag's
 GitHub release with its SHA-256. The module builds no image: Trino and the
-lake proxy are mirrored into `quality-data/query-trino/trino` and `/proxy`
+lake proxy are mirrored into `government-data/query-trino/trino` and `/proxy`
 with quality-sdk's `tools/mirror-image.sh`, at engine-trino's digests. The
 workflow needs no AWS role.

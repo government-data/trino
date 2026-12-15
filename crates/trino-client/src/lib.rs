@@ -102,7 +102,7 @@ impl TrinoClient {
             };
             let res = request
                 .bearer_auth(token)
-                .header("X-Trino-Source", "quality-data")
+                .header("X-Trino-Source", "government-data")
                 .send()
                 .await
                 .map_err(|e| TrinoError::Unavailable(e.without_url().to_string()))?;
@@ -134,7 +134,7 @@ impl TrinoClient {
             .http
             .get(format!("{}/v1/query", self.base))
             .bearer_auth(token)
-            .header("X-Trino-Source", "quality-data")
+            .header("X-Trino-Source", "government-data")
             .timeout(Duration::from_secs(10))
             .send()
             .await
@@ -212,7 +212,7 @@ impl TrinoClient {
             .http
             .get(self.query_url(id)?)
             .bearer_auth(token)
-            .header("X-Trino-Source", "quality-data")
+            .header("X-Trino-Source", "government-data")
             .timeout(Duration::from_secs(10))
             .send()
             .await
@@ -252,7 +252,7 @@ impl TrinoClient {
             .http
             .request(method, self.query_url(id)?)
             .bearer_auth(token)
-            .header("X-Trino-Source", "quality-data")
+            .header("X-Trino-Source", "government-data")
             .timeout(Duration::from_secs(10))
             .send()
             .await
