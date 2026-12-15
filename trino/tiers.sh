@@ -1,25 +1,45 @@
 # A worker's sizing (core decision 0090, point 6.1, tier L: workers of 8–16
-# vCPU and 32–64 GB): estimates until T11 to T13 measure them. Any value
-# can be set in the environment instead. No heap dump, no -Xms.
+# vCPU and 32–64 GB). Any value can be set in the environment instead. No
+# heap dump, no -Xms.
+#
+# Measured on the load test of 2026-12-09 (r6i.xlarge workers, 4 vCPU /
+# 31 GiB): a query took at most 27 % of the heap per node (cap 5946MB of
+# 22087M) and the workers' memory stayed at 5–6 GiB. A query may now take
+# TRINO_CAP_PERCENT (55) of the heap per node, with TRINO_HEADROOM_PERCENT
+# (20, at least 1 GB) kept for what Trino does not track; the rest of the
+# pool is for the other queries running beside it.
 # shellcheck shell=bash
 tier() {
   local heap headroom cap
   case "${TRINO_TIER:-l}" in
     # A smaller worker, for tests and pilots only.
-    s) heap=10G headroom=3GB cap=5GB ;;
-    l) heap=26G headroom=6GB cap=7GB ;;
+    s) heap=10G ;;
+    l) heap=26G ;;
     *) echo "TRINO_TIER: s or l, not ${TRINO_TIER}" >&2; return 1 ;;
   esac
   # A tier assumes its machine's memory: on a smaller one the heap shrinks
-  # to TRINO_HEAP_PERCENT (70) of it and the headroom and cap with it, or
-  # the kernel kills the JVM before it reaches -Xmx. Values set in the
-  # environment are kept.
+  # to TRINO_HEAP_PERCENT (70) of it, or the kernel kills the JVM before it
+  # reaches -Xmx. Values set in the environment are kept.
   if [ -z "${TRINO_HEAP:-}" ]; then
-    fit "$heap" "$headroom" "$cap"
+    fit "$heap"
   fi
   TRINO_HEAP=${TRINO_HEAP:-$heap}
+  shares "$(mb "$TRINO_HEAP")"
   TRINO_HEADROOM=${TRINO_HEADROOM:-$headroom}
   TRINO_NODE_CAP=${TRINO_NODE_CAP:-$cap}
+}
+
+# The headroom and a query's cap per node for a heap of $1 MB (`headroom`,
+# `cap` in the caller): shares of the heap, the cap never past what the
+# headroom leaves.
+shares() {
+  local heap=$1 h c
+  h=$((heap * ${TRINO_HEADROOM_PERCENT:-20} / 100))
+  ((h >= 1024)) || h=1024
+  c=$((heap * ${TRINO_CAP_PERCENT:-55} / 100))
+  ((c <= heap - h)) || c=$((heap - h))
+  headroom=${h}MB
+  cap=${c}MB
 }
 
 # A size (`26G`, `3GB`, `512MB`, `512M`) in MB.
@@ -49,10 +69,8 @@ memory_mb() {
   done <"${TRINO_MEMINFO:-/proc/meminfo}"
 }
 
-# The tier's heap, headroom and cap (`heap`, `headroom`, `cap` in the
-# caller) shrunk to the machine when its heap does not fit: the heap to
-# TRINO_HEAP_PERCENT of the memory, the headroom to the tier's share of
-# the heap, the cap to what is left of the pool.
+# The tier's heap (`heap` in the caller) shrunk to the machine when it
+# does not fit: to TRINO_HEAP_PERCENT of the memory.
 fit() {
   local memory most heap_mb
   memory=$(memory_mb) || return 0
@@ -60,10 +78,5 @@ fit() {
   most=$((memory * ${TRINO_HEAP_PERCENT:-70} / 100))
   heap_mb=$(mb "$1")
   ((heap_mb > most)) || return 0
-  headroom=$(($(mb "$2") * most / heap_mb))MB
-  cap=$(($(mb "$3") * most / heap_mb))MB
-  if (($(mb "$cap") > most - $(mb "$headroom"))); then
-    cap=$((most - $(mb "$headroom")))MB
-  fi
   heap=${most}M
 }
