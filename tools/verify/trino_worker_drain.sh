@@ -36,10 +36,10 @@ nodes() { tq "$admin" "SELECT count(*) FROM system.runtime.nodes WHERE coordinat
 for _ in $(seq 1 60); do [ "$(nodes)" = '[[2]]' ] && break; sleep 2; done
 expect "both workers active" '[[2]]' "$(nodes)"
 
-tq_ok "setup: schema" "$admin" "CREATE SCHEMA lake.qo_verify"
-tq_ok "setup: table" "$admin" "CREATE TABLE lake.qo_verify.t (x bigint, y varchar)"
+tq_ok "setup: schema" "$admin" "CREATE SCHEMA lake_qd_lake.qo_verify"
+tq_ok "setup: table" "$admin" "CREATE TABLE lake_qd_lake.qo_verify.t (x bigint, y varchar)"
 # A long INSERT, in the background, its answer in a file.
-docker exec -d -e T="$admin" "$P-coordinator" bash -c '/verify/tq.sh "INSERT INTO lake.qo_verify.t
+docker exec -d -e T="$admin" "$P-coordinator" bash -c '/verify/tq.sh "INSERT INTO lake_qd_lake.qo_verify.t
   SELECT a * 10000 + b, to_hex(sha256(to_utf8(CAST(a * b AS varchar))))
   FROM UNNEST(sequence(1, 3000)) AS s(a) CROSS JOIN UNNEST(sequence(1, 3000)) AS u(b)" \
   >/data/trino/insert.out 2>&1'
@@ -60,7 +60,7 @@ done
 for _ in $(seq 1 60); do [ "$(nodes)" = '[[1]]' ] && break; sleep 2; done
 expect "one worker left active" '[[1]]' "$(nodes)"
 info "the INSERT answered: $out"
-rows=$(tq "$admin" "SELECT count(*) FROM lake.qo_verify.t")
+rows=$(tq "$admin" "SELECT count(*) FROM lake_qd_lake.qo_verify.t")
 case "$out" in
   '[[9000000]]') expect "committed once" '[[9000000]]' "$rows" ;;
   *) expect "the failed INSERT committed nothing" '[[0]]' "$rows" ;;
