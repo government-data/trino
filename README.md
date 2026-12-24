@@ -30,7 +30,10 @@ A person pushes the tag `v<version>`, where the version is `module.yaml`'s
 at the tagged commit. `.github/workflows/release.yml` builds the package
 (`tools/package.sh <version>`: `module.yaml`, `compose.yml`, `trino/`,
 `proxy/`), keeps it as the run's artifact and attaches it to the tag's
-GitHub release with its SHA-256. The module builds no image: Trino and the
-lake proxy are mirrored into `government-data/query-trino/trino` and `/proxy`
-with quality-sdk's `tools/mirror-image.sh`, at engine-trino's digests. The
-workflow needs no AWS role.
+GitHub release with its SHA-256. The module builds no image: its Trino is
+the platform's (Trino 484 with the platform's plugins only, built from the
+orchestrator repository's `images/trino/Dockerfile`), pushed into
+`government-data/query-trino/trino` beside engine-trino's with the same
+digest by the orchestrator's `tools/push-trino-image.sh`; the lake proxy is
+mirrored into `/proxy` with quality-sdk's `tools/mirror-image.sh`, at
+engine-trino's digest. The workflow needs no AWS role.
