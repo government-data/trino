@@ -8,6 +8,10 @@ use serde_json::Value;
 pub enum TrinoError {
     /// Trino could not be reached, or answered what is not its protocol.
     Unavailable(String),
+    /// Trino answered, but its answer could not be read as its protocol's
+    /// JSON: why, in serde_json's words (a place in the answer, never a
+    /// value of it). Asking again gets the same answer: not repeated.
+    Unreadable(String),
     /// Trino refused the token (401) or the statement (403).
     Refused(u16),
     /// A page's `nextUri` is gone (404): the coordinator restarted.
@@ -42,11 +46,12 @@ impl TrinoError {
 
     /// What kind of error it is, as a class: Trino's error name when it
     /// failed (`EXCEEDED_LOCAL_MEMORY_LIMIT`), else `unavailable`,
-    /// `refused` or `gone`.
+    /// `unreadable`, `refused` or `gone`.
     #[must_use]
     pub fn kind(&self) -> &str {
         match self {
             Self::Unavailable(_) => "unavailable",
+            Self::Unreadable(_) => "unreadable",
             Self::Refused(_) => "refused",
             Self::Gone => "gone",
             Self::Failed { name, .. } => name,
@@ -58,6 +63,7 @@ impl std::fmt::Display for TrinoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unavailable(why) => write!(f, "trino unavailable: {why}"),
+            Self::Unreadable(why) => write!(f, "trino's answer could not be read: {why}"),
             Self::Refused(code) => write!(f, "trino refused: {code}"),
             Self::Gone => f.write_str("trino: the query is gone"),
             Self::Failed {
@@ -71,6 +77,7 @@ impl std::fmt::Debug for TrinoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unavailable(why) => f.debug_tuple("Unavailable").field(why).finish(),
+            Self::Unreadable(why) => f.debug_tuple("Unreadable").field(why).finish(),
             Self::Refused(code) => f.debug_tuple("Refused").field(code).finish(),
             Self::Gone => f.write_str("Gone"),
             Self::Failed {
