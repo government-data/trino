@@ -103,3 +103,54 @@ async fn a_tagged_client_sends_its_tags_with_the_statement_only() {
     .collect();
     assert_eq!(seen, want);
 }
+
+/// A stage tree `depth` stages deep, as Trino's `stats.rootStage` nests
+/// its sub-stages (each stage an object, its `subStages` an array).
+fn stages(depth: usize) -> String {
+    let mut s = String::from(r#"{"stageId":"0","state":"RUNNING","subStages":[]}"#);
+    for i in 1..depth {
+        s = format!(r#"{{"stageId":"{i}","state":"RUNNING","subStages":[{s}]}}"#);
+    }
+    s
+}
+
+#[tokio::test]
+async fn a_page_whose_stage_tree_is_deep_is_read() {
+    // A deep map query's plan: 200 stages nested, 400 levels of JSON, past
+    // serde_json's limit of 128 when a page is read whole (2026-12-29: such
+    // runs failed `trino_unavailable` and were repeated for 30 minutes).
+    let deep = stages(200);
+    let base = coordinator(Arc::new(move |base, path, _| match path {
+        "/v1/statement" => (
+            200,
+            format!(
+                r#"{{"id":"q1","nextUri":"{base}/1","stats":{{"state":"RUNNING","rootStage":{deep}}}}}"#
+            ),
+        ),
+        "/1" => (
+            200,
+            format!(
+                r#"{{"id":"q1","columns":[{{"name":"n","type":"bigint"}}],"data":[[7]],"stats":{{"rootStage":{deep}}},"warnings":[]}}"#
+            ),
+        ),
+        _ => (404, String::new()),
+    }))
+    .await;
+    let client = TrinoClient::new(&base, None).unwrap();
+    let answer = client.run("t0k", "SELECT 7", &[], |_| {}).await.unwrap();
+    assert_eq!(answer.query_id.as_deref(), Some("q1"));
+    assert_eq!(answer.rows, [vec![json!(7)]]);
+}
+
+#[tokio::test]
+async fn a_page_that_is_not_trinos_json_is_unreadable_with_why() {
+    let base = coordinator(Arc::new(|_, _, _| {
+        (200, r#"{"id": "q1", "data": [[1]"#.into())
+    }))
+    .await;
+    let client = TrinoClient::new(&base, None).unwrap();
+    let e = client.execute("t0k", "SELECT 1").await.unwrap_err();
+    assert_eq!(e.kind(), "unreadable", "{e:?}");
+    // Why, in serde_json's words (a place, never a value of the page).
+    assert!(e.to_string().contains("line 1 column"), "{e}");
+}

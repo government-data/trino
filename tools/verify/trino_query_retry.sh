@@ -24,9 +24,9 @@ MODULE=$ORCH/modules/engine-trino
 
 ANA=person-00000000-0000-4000-8000-00000000000a
 cat >"$D/rules.json" <<JSON
-{"catalogs": [{"user": "qd-admin", "allow": "owner"}, {"user": "$ANA", "catalog": "gold", "allow": "read-only"}, {"allow": "none"}],
+{"catalogs": [{"user": "qd-admin", "allow": "owner"}, {"user": "$ANA", "catalog": "gold_qd_lake", "allow": "read-only"}, {"allow": "none"}],
  "tables": [{"user": "qd-admin", "privileges": ["SELECT", "INSERT", "DELETE", "OWNERSHIP"]},
-            {"user": "$ANA", "catalog": "gold", "privileges": ["SELECT"]}],
+            {"user": "$ANA", "catalog": "gold_qd_lake", "privileges": ["SELECT"]}],
  "queries": [{"allow": ["execute", "view", "kill"]}],
  "system_information": [{"user": "qd-admin", "allow": ["read", "write"]}]}
 JSON
@@ -45,8 +45,8 @@ expect "two workers active" '[[2]]' "$(nodes)"
 expect "the cluster's retry policy" "retry-policy=QUERY" \
   "$(docker exec "$P-coordinator" cat /data/trino/etc/config.properties | grep -o 'retry-policy=QUERY')"
 
-T=lake.qo_verify.t
-tq_ok "setup" "$admin" "CREATE SCHEMA lake.qo_verify"
+T=lake_qd_lake.qo_verify.t
+tq_ok "setup" "$admin" "CREATE SCHEMA lake_qd_lake.qo_verify"
 tq_ok "setup" "$admin" "CREATE TABLE $T (x bigint)"
 long="INSERT INTO $T SELECT a * 1000000 + b * 1000 + c FROM UNNEST(sequence(1, 9)) x(a)
   CROSS JOIN UNNEST(sequence(1, 1000)) y(b) CROSS JOIN UNNEST(sequence(1, 1000)) z(c)
@@ -66,7 +66,7 @@ expect "committed once" '[[9000000]]' "$(tq "$admin" "SELECT count(*) FROM $T")"
 
 docker start "$P-w1" >/dev/null
 for _ in $(seq 1 60); do [ "$(nodes)" = '[[2]]' ] && break; sleep 2; done
-slow="SELECT count(*) FROM gold.qo_verify.t a CROSS JOIN UNNEST(sequence(1, 8)) s(i)
+slow="SELECT count(*) FROM gold_qd_lake.qo_verify.t a CROSS JOIN UNNEST(sequence(1, 8)) s(i)
   WHERE length(to_hex(sha256(to_utf8(CAST(a.x * i AS varchar))))) = 64"
 docker exec -d -e T="$ana" "$P-coordinator" bash -c "/verify/tq.sh \"$slow\" >/data/trino/bi.out 2>&1"
 pid=

@@ -17,6 +17,7 @@ use serde_json::Value;
 mod answer;
 mod error;
 
+use answer::{read, Page, QueryState};
 pub use answer::{Answer, Column};
 pub use error::TrinoError;
 
@@ -79,7 +80,7 @@ impl TrinoClient {
         next: Option<&str>,
         sql: &str,
         extra: &[(&str, &str)],
-    ) -> Result<Value, TrinoError> {
+    ) -> Result<Page, TrinoError> {
         let mut tries = 0;
         loop {
             // The tags go with the statement only: Trino keeps the
@@ -108,11 +109,14 @@ impl TrinoClient {
                 .map_err(|e| TrinoError::Unavailable(e.without_url().to_string()))?;
             let status = res.status().as_u16();
             match status {
+                // The body whole first: a body cut on the way is Trino
+                // unavailable, one that came but cannot be read is not.
                 200 => {
-                    return res
-                        .json()
+                    let body = res
+                        .bytes()
                         .await
-                        .map_err(|e| TrinoError::Unavailable(e.without_url().to_string()))
+                        .map_err(|e| TrinoError::Unavailable(e.without_url().to_string()))?;
+                    return read(&body);
                 }
                 401 | 403 => return Err(TrinoError::Refused(status)),
                 // The query is gone from the coordinator (a restart).
@@ -177,17 +181,17 @@ impl TrinoClient {
         loop {
             let page = self.page(token, next.as_deref(), sql, extra).await?;
             if next.is_none() {
-                if let Some(id) = page.get("id").and_then(Value::as_str) {
+                if let Some(id) = page.id.as_ref().and_then(Value::as_str) {
                     tracing::info!(trino_query_id = id, "trino query started");
                     answer.query_id = Some(id.to_string());
                     started(id);
                 }
             }
-            if let Some(error) = page.get("error") {
+            if let Some(error) = &page.error {
                 return Err(TrinoError::from_error(error));
             }
             answer.read_page(&page);
-            match page.get("nextUri").and_then(Value::as_str) {
+            match page.next_uri.as_ref().and_then(Value::as_str) {
                 Some(uri) => next = Some(uri.to_string()),
                 None => return Ok(answer),
             }
@@ -224,12 +228,13 @@ impl TrinoClient {
             401 | 403 => return Err(TrinoError::Refused(status)),
             _ => return Err(TrinoError::Unavailable(format!("HTTP {status}"))),
         }
-        let info: Value = res
-            .json()
+        let body = res
+            .bytes()
             .await
             .map_err(|e| TrinoError::Unavailable(e.without_url().to_string()))?;
+        let info: QueryState = read(&body)?;
         Ok(matches!(
-            info.get("state").and_then(Value::as_str),
+            info.state.as_ref().and_then(Value::as_str),
             Some("FINISHED" | "FAILED")
         ))
     }

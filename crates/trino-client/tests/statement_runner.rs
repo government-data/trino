@@ -102,7 +102,17 @@ async fn a_gone_next_page_is_said_as_gone() {
 async fn a_query_is_killed_and_its_end_read() {
     let (base, seen, heads) = coordinator_heads(Arc::new(|_, path, _| match path {
         "/v1/query/q_1" => (200, json!({ "state": "RUNNING" }).to_string()),
-        "/v1/query/q_2" => (200, json!({ "state": "FAILED" }).to_string()),
+        // A query's info carries its whole plan: a deep one is read too.
+        "/v1/query/q_2" => {
+            let mut stage = String::from(r#"{"subStages":[]}"#);
+            for _ in 0..200 {
+                stage = format!(r#"{{"subStages":[{stage}]}}"#);
+            }
+            (
+                200,
+                format!(r#"{{"state":"FAILED","outputStage":{stage}}}"#),
+            )
+        }
         _ => (404, String::new()),
     }))
     .await;
